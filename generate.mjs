@@ -6,9 +6,13 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const PSTACK = process.env.PSTACK_SOURCE ?? join(ROOT, "..", "plugins", "pstack");
-const SKILLS = join(PSTACK, "skills");
-const AGENTS = join(PSTACK, "agents");
+const TEAM_KIT = process.env.TEAM_KIT_SOURCE ?? join(ROOT, "..", "plugins", "cursor-team-kit");
 const DOCS = join(PSTACK, "docs");
+const TEAM_RULES = join(TEAM_KIT, "rules");
+const SKILL_SOURCES = [
+  { name: "pstack", skills: join(PSTACK, "skills"), agents: join(PSTACK, "agents") },
+  { name: "cursor-team-kit", skills: join(TEAM_KIT, "skills"), agents: join(TEAM_KIT, "agents") },
+];
 const OUT = ROOT;
 const TREE = "tree";
 const ADAPTER = "docs/harness/opencode.md";
@@ -74,10 +78,13 @@ agents stay untouched. Add \`--dry-run\` to preview.
 
 ## What you get
 
-- \`skills/<name>/SKILL.md\`: all pstack skills, with opencode frontmatter.
-- \`commands/<name>.md\`: one slash command per skill, such as \`/poteto-mode\`.
-- \`agents/poteto-agent.md\` and \`agents/comment-sicko.md\`: pstack subagents.
+- \`skills/<name>/SKILL.md\`: all pstack and cursor-team-kit skills.
+- \`commands/<name>.md\`: one slash command per skill, such as \`/poteto-mode\`,
+  \`/deslop\`, \`/control-ui\`, or \`/control-cli\`.
+- \`agents/\`: \`poteto-agent\`, \`comment-sicko\`, \`ci-watcher\`, and
+  \`thermo-nuclear-code-quality-review\`.
 - \`docs/guide/\`: the pstack guide.
+- \`docs/cursor-team-kit/\`: the cursor-team-kit README and optional rules.
 - \`docs/harness/opencode.md\`: the Cursor-to-opencode adapter.
 
 ## Use
@@ -91,13 +98,21 @@ Skills that call Cursor-only features (Automations, Bugbot, cloud agents) or
 commands from other Cursor plugins are skipped with a one-line note, per the
 adapter. Nothing stops; the next step runs.
 
+## Optional team-kit rules
+
+cursor-team-kit ships two always-applied rules. opencode has no \`.mdc\` rules, so
+they are copied to \`docs/cursor-team-kit/rules.md\`. Add that file to
+\`instructions\` in \`opencode.json(c)\` if you want them always on.
+
 ## Regenerate
 
-The port is generated from a pstack checkout. Set \`PSTACK_SOURCE\` to that
-checkout's \`pstack/\` directory, then run:
+The port is generated from the two plugin directories. Set \`PSTACK_SOURCE\` and
+\`TEAM_KIT_SOURCE\` to their checkouts, then run:
 
 \`\`\`bash
-PSTACK_SOURCE=/path/to/plugins/pstack ${COMMAND}
+PSTACK_SOURCE=/path/to/plugins/pstack \\
+TEAM_KIT_SOURCE=/path/to/plugins/cursor-team-kit \\
+${COMMAND}
 \`\`\`
 
 The generated \`tree/\` and installer files are checked into this repository.
@@ -346,6 +361,7 @@ function adaptSetup(body) {
 }
 
 function transformSkill(skill, text) {
+  text = text.replaceAll("`cursor-team-kit` plugin", "bundled opencode pack").replaceAll("cursor-team-kit plugin", "opencode pack");
   const { frontmatter, body } = splitFrontmatter(text);
   const paths = frontmatterValue(frontmatter, "paths");
   const scope = paths
@@ -364,6 +380,7 @@ function transformSkill(skill, text) {
 }
 
 function transformAgent(name, text) {
+  text = text.replaceAll("`cursor-team-kit` plugin", "bundled opencode pack").replaceAll("cursor-team-kit plugin", "opencode pack");
   const { frontmatter, body } = splitFrontmatter(text);
   let next = body.replace(/^\n+/, "");
   if (name === "poteto-agent") {
@@ -387,46 +404,66 @@ function command(skill, description) {
 
 function render() {
   const files = new Map();
-  const skills = readdirSync(SKILLS).filter((name) => existsSync(join(SKILLS, name, "SKILL.md")));
   const problems = [];
+  const skillOwners = new Map();
+  const agentOwners = new Map();
+  let skillCount = 0;
 
-  for (const skill of skills) {
-    if (!SKILL_NAME.test(skill) || skill.length > 64) {
-      problems.push(`skills/${skill} is not lowercase words joined by hyphens, at most 64 characters`);
+  for (const source of SKILL_SOURCES) {
+    if (!existsSync(source.skills)) {
+      problems.push(`missing skills directory for ${source.name}: ${source.skills}`);
+      continue;
     }
-    const dir = join(SKILLS, skill);
-    const skillText = readFileSync(join(dir, "SKILL.md"), "utf8");
-    const { frontmatter } = splitFrontmatter(skillText);
-    const name = frontmatterValue(frontmatter, "name");
-    const description = frontmatterValue(frontmatter, "description");
-    if (name !== skill) problems.push(`skills/${skill}/SKILL.md has name ${JSON.stringify(name ?? "")}, not its folder name ${skill}`);
-    if (!description) problems.push(`skills/${skill}/SKILL.md has no description`);
 
-    for (const path of walk(dir)) {
-      const rel = relative(dir, path);
-      const dest = `${TREE}/skills/${skill}/${rel}`;
-      if (path.endsWith(".md")) {
-        const source = readFileSync(path, "utf8");
-        const text = rel === "SKILL.md" ? transformSkill(skill, source) : rewritePaths(source);
-        files.set(dest, { bytes: Buffer.from(text), executable: false });
-      } else {
-        files.set(dest, file(path));
+    for (const skill of readdirSync(source.skills).filter((name) => existsSync(join(source.skills, name, "SKILL.md")))) {
+      if (skillOwners.has(skill)) {
+        problems.push(`duplicate skill ${skill} in ${skillOwners.get(skill)} and ${source.name}`);
+        continue;
       }
+      skillOwners.set(skill, source.name);
+      skillCount++;
+      if (!SKILL_NAME.test(skill) || skill.length > 64) {
+        problems.push(`skills/${skill} is not lowercase words joined by hyphens, at most 64 characters`);
+      }
+      const dir = join(source.skills, skill);
+      const skillText = readFileSync(join(dir, "SKILL.md"), "utf8");
+      const { frontmatter } = splitFrontmatter(skillText);
+      const name = frontmatterValue(frontmatter, "name");
+      const description = frontmatterValue(frontmatter, "description");
+      if (name !== skill) problems.push(`skills/${skill}/SKILL.md has name ${JSON.stringify(name ?? "")}, not its folder name ${skill}`);
+      if (!description) problems.push(`skills/${skill}/SKILL.md has no description`);
+
+      for (const path of walk(dir)) {
+        const rel = relative(dir, path);
+        const dest = `${TREE}/skills/${skill}/${rel}`;
+        if (path.endsWith(".md")) {
+          const raw = readFileSync(path, "utf8");
+          const text = rel === "SKILL.md" ? transformSkill(skill, raw) : rewritePaths(raw);
+          files.set(dest, { bytes: Buffer.from(text), executable: false });
+        } else {
+          files.set(dest, file(path));
+        }
+      }
+
+      files.set(`${TREE}/commands/${skill}.md`, {
+        bytes: Buffer.from(command(skill, description ?? skill)),
+        executable: false,
+      });
     }
 
-    files.set(`${TREE}/commands/${skill}.md`, {
-      bytes: Buffer.from(command(skill, description ?? skill)),
-      executable: false,
-    });
-  }
-
-  for (const name of readdirSync(AGENTS).filter((name) => name.endsWith(".md"))) {
-    const path = join(AGENTS, name);
-    const skill = name.replace(/\.md$/, "");
-    files.set(`${TREE}/agents/${name}`, {
-      bytes: Buffer.from(transformAgent(skill, readFileSync(path, "utf8"))),
-      executable: false,
-    });
+    if (!existsSync(source.agents)) continue;
+    for (const name of readdirSync(source.agents).filter((name) => name.endsWith(".md"))) {
+      const id = name.replace(/\.md$/, "");
+      if (agentOwners.has(id)) {
+        problems.push(`duplicate agent ${id} in ${agentOwners.get(id)} and ${source.name}`);
+        continue;
+      }
+      agentOwners.set(id, source.name);
+      files.set(`${TREE}/agents/${name}`, {
+        bytes: Buffer.from(transformAgent(id, readFileSync(join(source.agents, name), "utf8"))),
+        executable: false,
+      });
+    }
   }
 
   for (const path of walk(DOCS)) {
@@ -434,7 +471,21 @@ function render() {
     files.set(`${TREE}/docs/${rel}`, file(path));
   }
 
-  if (!existsSync(ADAPTER_SOURCE)) problems.push(`missing adapter.md`);
+  const teamReadme = join(TEAM_KIT, "README.md");
+  if (existsSync(teamReadme)) files.set(`${TREE}/docs/cursor-team-kit/README.md`, file(teamReadme));
+
+  if (existsSync(TEAM_RULES)) {
+    const sections = readdirSync(TEAM_RULES)
+      .filter((name) => name.endsWith(".mdc"))
+      .sort()
+      .map((name) => `## ${name.replace(/\.mdc$/, "")}\n\n${splitFrontmatter(readFileSync(join(TEAM_RULES, name), "utf8")).body.trim()}\n`);
+    if (sections.length > 0) {
+      const text = `# cursor-team-kit rules\n\nopencode has no always-applied .mdc rules. Add this file to \`instructions\` in \`opencode.json(c)\` to apply them.\n\n${sections.join("\n")}`;
+      files.set(`${TREE}/docs/cursor-team-kit/rules.md`, { bytes: Buffer.from(text), executable: false });
+    }
+  }
+
+  if (!existsSync(ADAPTER_SOURCE)) problems.push("missing adapter.md");
   else files.set(`${TREE}/${ADAPTER}`, { bytes: readFileSync(ADAPTER_SOURCE), executable: false });
   if (!files.has(`${TREE}/${ADAPTER}`)) problems.push(`missing ${ADAPTER}`);
 
@@ -444,18 +495,19 @@ function render() {
   files.set(`${TREE}/README.md`, { bytes: Buffer.from(installedReadme), executable: false });
   files.set("README.md", { bytes: Buffer.from(README), executable: false });
   files.set("LICENSE", file(join(PSTACK, "LICENSE")));
+  files.set("LICENSE-cursor-team-kit", file(join(TEAM_KIT, "LICENSE")));
   files.set("install.mjs", { bytes: Buffer.from(INSTALL), executable: true });
   files.set("uninstall.mjs", { bytes: Buffer.from(UNINSTALL), executable: true });
 
   for (const problem of problems) console.log(`FAIL ${problem}`);
   if (problems.length > 0) process.exit(1);
-  return { files, skillCount: skills.length };
+  return { files, skillCount };
 }
 
 const { files, skillCount } = render();
 
 if (process.argv.includes("--check")) {
-  const managed = (path) => path === "README.md" || path === "LICENSE" || path === "install.mjs" || path === "uninstall.mjs" || path.startsWith(`${TREE}/`);
+  const managed = (path) => path === "README.md" || path === "LICENSE" || path === "LICENSE-cursor-team-kit" || path === "install.mjs" || path === "uninstall.mjs" || path.startsWith(`${TREE}/`);
   const onDisk = new Map(
     existsSync(OUT)
       ? walk(OUT)
@@ -478,6 +530,7 @@ if (process.argv.includes("--check")) {
   rmSync(join(OUT, TREE), { recursive: true, force: true });
   rmSync(join(OUT, "README.md"), { force: true });
   rmSync(join(OUT, "LICENSE"), { force: true });
+  rmSync(join(OUT, "LICENSE-cursor-team-kit"), { force: true });
   rmSync(join(OUT, "install.mjs"), { force: true });
   rmSync(join(OUT, "uninstall.mjs"), { force: true });
   for (const [path, { bytes, executable }] of files) {

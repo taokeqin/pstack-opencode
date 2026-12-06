@@ -1,9 +1,9 @@
-# pstack in opencode 2
+# pstack and cursor-team-kit in opencode 2
 
-pstack skills use Cursor names. opencode 2 reads skills, commands, and
-subagents from `.opencode/`, so read this file once per session, then map each
-Cursor name in a skill with the tables below. `<pstack>` means the folder that
-holds `skills/` and `docs/` (normally `.opencode/`).
+pstack and cursor-team-kit skills use Cursor names. opencode 2 reads skills,
+commands, and subagents from `.opencode/`, so read this file once per session,
+then map each Cursor name in a skill with the tables below. `<pstack>` means the
+folder that holds `skills/` and `docs/` (normally `.opencode/`).
 
 If a Cursor field has no row, drop it and say so. Never pass a field or value
 the opencode schema rejects.
@@ -52,6 +52,8 @@ Without it, keep the list in your reply and update it at each phase.
 | `subagent_type: generalPurpose` | `subagent` with agent `general` |
 | `subagent_type: "poteto-agent"` | `subagent` with agent `poteto-agent` |
 | `subagent_type: "comment-sicko"` | `subagent` with agent `comment-sicko` |
+| `subagent_type: "explore"` | `subagent` with agent `explore`. |
+| `subagent_type: "shell"` | Use the `shell` tool directly, or `subagent` with agent `general`. |
 | `readonly: true` | `subagent` with agent `explore`, and add "do not edit files" to the brief. Verify with `git status` afterward. |
 | `readonly: false` | `general`, or the named agent. |
 | `environment: "cloud"` | Use the `opencode.worktree_create` tool to give the worker a local worktree. |
@@ -119,11 +121,18 @@ line.
 | Cursor cloud agents | Skip; use the `opencode.worktree_create` tool as in Subagents. |
 | A built-in PR tool | Use the forge command the step gives, such as `gh pr create`. That is not a skip. |
 
+## cursor-team-kit rules
+
+cursor-team-kit ships two always-applied `.mdc` rules. opencode has no
+always-applied `.mdc` rules, so the pack copies them to
+`.opencode/docs/cursor-team-kit/rules.md`. Add that file to `instructions` in
+`opencode.json(c)` to apply them.
+
 ## Other Cursor plugins
 
-Some playbooks call commands that ship in other Cursor plugins, such as
-`/deslop`, `control-ui`, and `control-cli` from `cursor-team-kit`, or `/loop`,
-`/visualize`, and `/orchestrate` from other plugins. If the command is not
-installed in opencode, skip the step with the line above and use the nearest
-opencode tool, for example `shell` for a loop that runs a command until it
-passes.
+This pack bundles pstack and cursor-team-kit, so `/deslop`, `control-ui`, and
+`control-cli` are installed. Other playbooks may call commands from other Cursor
+plugins, such as `/loop`, `/visualize`, and `/orchestrate`. If the command is
+not installed in opencode, skip the step with the line above and use the
+nearest opencode tool, for example `shell` for a loop that runs a command until
+it passes.

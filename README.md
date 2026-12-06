@@ -51,10 +51,13 @@ agents stay untouched. Add `--dry-run` to preview.
 
 ## What you get
 
-- `skills/<name>/SKILL.md`: all pstack skills, with opencode frontmatter.
-- `commands/<name>.md`: one slash command per skill, such as `/poteto-mode`.
-- `agents/poteto-agent.md` and `agents/comment-sicko.md`: pstack subagents.
+- `skills/<name>/SKILL.md`: all pstack and cursor-team-kit skills.
+- `commands/<name>.md`: one slash command per skill, such as `/poteto-mode`,
+  `/deslop`, `/control-ui`, or `/control-cli`.
+- `agents/`: `poteto-agent`, `comment-sicko`, `ci-watcher`, and
+  `thermo-nuclear-code-quality-review`.
 - `docs/guide/`: the pstack guide.
+- `docs/cursor-team-kit/`: the cursor-team-kit README and optional rules.
 - `docs/harness/opencode.md`: the Cursor-to-opencode adapter.
 
 ## Use
@@ -68,13 +71,21 @@ Skills that call Cursor-only features (Automations, Bugbot, cloud agents) or
 commands from other Cursor plugins are skipped with a one-line note, per the
 adapter. Nothing stops; the next step runs.
 
+## Optional team-kit rules
+
+cursor-team-kit ships two always-applied rules. opencode has no `.mdc` rules, so
+they are copied to `docs/cursor-team-kit/rules.md`. Add that file to
+`instructions` in `opencode.json(c)` if you want them always on.
+
 ## Regenerate
 
-The port is generated from a pstack checkout. Set `PSTACK_SOURCE` to that
-checkout's `pstack/` directory, then run:
+The port is generated from the two plugin directories. Set `PSTACK_SOURCE` and
+`TEAM_KIT_SOURCE` to their checkouts, then run:
 
 ```bash
-PSTACK_SOURCE=/path/to/plugins/pstack node generate.mjs
+PSTACK_SOURCE=/path/to/plugins/pstack \
+TEAM_KIT_SOURCE=/path/to/plugins/cursor-team-kit \
+node generate.mjs
 ```
 
 The generated `tree/` and installer files are checked into this repository.
