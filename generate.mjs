@@ -478,7 +478,12 @@ function render() {
     const sections = readdirSync(TEAM_RULES)
       .filter((name) => name.endsWith(".mdc"))
       .sort()
-      .map((name) => `## ${name.replace(/\.mdc$/, "")}\n\n${splitFrontmatter(readFileSync(join(TEAM_RULES, name), "utf8")).body.trim()}\n`);
+      .map((name) => {
+        const body = splitFrontmatter(readFileSync(join(TEAM_RULES, name), "utf8"))
+          .body.trim()
+          .replace(/^# .*\n+/, "");
+        return `## ${name.replace(/\.mdc$/, "")}\n\n${body}\n`;
+      });
     if (sections.length > 0) {
       const text = `# cursor-team-kit rules\n\nopencode has no always-applied .mdc rules. Add this file to \`instructions\` in \`opencode.json(c)\` to apply them.\n\n${sections.join("\n")}`;
       files.set(`${TREE}/docs/cursor-team-kit/rules.md`, { bytes: Buffer.from(text), executable: false });
